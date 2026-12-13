@@ -75,22 +75,19 @@ The application must not rely only on object names: a component may be embedded 
 
 Automatic assistance may suggest likely faces using material names, connected components, shape, location, and symmetry, but the user must be able to review and correct the selection.
 
-## 5. Brakes, brake discs, hubs, wheels, and tires
+## 5. Brakes, shared wheels, and custom tires
 
-NFS brake discs are not the same asset arrangement as FlatOut 2 brake/wheel components. In the source NFS model, brake discs may be attached to or grouped with the wheel assembly. The target setup must be rebuilt for FlatOut 2 rather than copied as one inseparable assembly.
+Correction to the initial design: the supplied FlatOut 2 structure already has brake geometry separated with the vehicle. Shared wheel resources, including wheel meshes and their shadow meshes, are stored in a separate game resource file. The converter must preserve this distinction and must not attempt to rebuild the brake assembly as though it were one NFS wheel object.
 
-Requirements:
+For the initial vehicle-conversion workflow:
 
-- Detect and inspect NFS wheel assemblies and their brake-disc geometry.
-- Allow brake-disc geometry to be separated from the source wheel assembly.
-- Do not assume the NFS brake disc can be used unchanged as the FlatOut 2 brake component.
-- Use the appropriate FlatOut 2 brake/hub structure and attachment conventions after inspecting the actual target donor.
-- Use the user's own tire and wheel model as the preferred tire/wheel visual asset, not the NFS tire by default.
-- Provide independent front/rear placement, orientation, radius, width, and pivot inspection where supported.
-- Preserve the FlatOut 2 shared wheel-resource and database-linkage requirements; verify MeshId/SkinId semantics against real assets before writing database values.
-- Display the relationship between wheel, tire, brake disc, hub, and suspension in the hierarchy.
-
-The editor should make it possible to compare the NFS donor assembly and the intended FlatOut 2 assembly side by side.
+- Keep the NFS brake geometry out of the target conversion unless a later, explicit use case is established. Use the appropriate FlatOut 2 brake geometry and its existing vehicle attachment structure.
+- Treat the FlatOut 2 shared wheel resource file and its wheel-shadow models as a separate resource system.
+- The user's custom tire model is the preferred replacement for the NFS tire geometry.
+- The required tire task is to identify and separate/remove the tire geometry from the NFS source assembly, then substitute the user's tire asset. Do not assume this can be automated reliably from names alone.
+- Provide a manual mesh/face inspection workflow for tire separation, with a clear before/after preview and undo. Automatic detection is optional assistance, not a requirement for the first implementation.
+- Defer wheel mesh, wheel shadow, shared wheel-resource selection, and detailed wheel configuration to a later phase. The user considers this comparatively straightforward and does not want it to block the main conversion workflow.
+- Preserve FlatOut 2 shared-resource and database linkage knowledge for that later phase; verify MeshId/SkinId semantics against real assets before writing database values.
 
 ## 6. Headlight outer glass and damage
 
@@ -159,7 +156,7 @@ The project must include repeatable test cases for:
 - Extracting a driveshaft/exhaust/shock-absorber section from a combined mesh.
 - Confirming the remaining body mesh has no unintended deleted faces or holes.
 - Replacing the NFS driver with the original FlatOut 2 driver and saving/reloading its placement.
-- Rebuilding the wheel/brake/tire assembly using FlatOut 2-compatible structure and the user's custom tire asset.
+- Replacing the NFS tire geometry with the user's custom tire asset while leaving FlatOut 2 brake geometry and shared wheel resources to their separate target systems.
 - Testing headlight glow visibility through the outer lens and after lens damage/removal.
 - Comparing the NFS rim texture's raw appearance with the FlatOut 2 target material in-game.
 
