@@ -36,13 +36,13 @@ def wheel_arrays(ps, part, side):
     for g in part.groups:
         is_tire = any('TIRE' in s for s in ps.slot_names(part, g))
         pos = g.pos.astype(np.float64); nrm = g.normal.astype(np.float64); uv = g.uv.astype(np.float64)
-        ax = (pos[:, 1] - yc) * (-side)               # left: outward (+Y) -> FO2 -X ; right is the mirror image
+        ax = (pos[:, 1] - yc) * side                  # the rim FACE is the low-Y end of the NFS part: low Y -> outward (left: FO2 -X, right: +X)
         fp = np.stack([ax, pos[:, 2], pos[:, 0]], 1)
-        fn = np.stack([nrm[:, 1] * (-side), nrm[:, 2], nrm[:, 0]], 1)
+        fn = np.stack([nrm[:, 1] * side, nrm[:, 2], nrm[:, 0]], 1)
         u = uv.copy()
         u[:, 0] = (u[:, 0] % 1.0) * 0.5 + (0.0 if is_tire else 0.5)      # tyre -> left half, rim/cap -> right half
         idx = g.idx.astype(np.int64)
-        if side > 0:                                  # the axis swap has det -1 on the left side -> reverse winding
+        if side < 0:                                  # the right wheel (x = -y) has det -1 -> reverse winding
             idx = idx[:, ::-1]
         P.append(fp); N.append(fn); U.append(u); T.append(idx + off); off += len(pos)
     return (np.concatenate(P).astype(np.float32), np.concatenate(N).astype(np.float32),
