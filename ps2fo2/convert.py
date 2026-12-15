@@ -243,6 +243,8 @@ class Converter:
             m = self.mat_from_donor(key)
         elif key in ('engine', 'misc', 'trim', 'metal', 'headlight', 'brakelight'):
             m = self.mat_from_donor('interior', key, key + '.tga')
+        elif key == 'rotor':
+            m = self.mat_from_donor('interior', key, 'rotor.tga'); m.alpha = 1
         elif key == 'badging':
             m = self.mat_from_donor('interior', key, 'badging.tga'); m.alpha = 1
         else:
@@ -280,6 +282,7 @@ class Converter:
             if n2 in self.LOCAL_MAP: return self.LOCAL_MAP[n2]
             if n2.startswith('HEADLIGHT') and not n2.startswith('HEADLIGHT_GLASS') and not n2.endswith('N'): return 'headlight'
             if n2.startswith('BRAKELIGHT') and not n2.startswith('BRAKELIGHT_GLASS'): return 'brakelight'
+        if base.startswith('BRAKEROTOR'): return 'rotor'          # before the paint-group test: the rotor must never get the car paint
         if base.startswith('SEAT'): return 'interior'
         if g is paint_group: return 'body'
         if base.startswith(('BRAKE', 'EXHAUST')): return 'metal'
@@ -658,6 +661,21 @@ def scale_camera(src, dst, k, dy):
     open(dst, 'w').write(re.sub(r'Offset=\{([^}]*)\}', rep, t))
 
 
+def rotor_texture(size=256):
+    """Procedural brake-disc texture (the generic NFS ROTOR_00 is not in the car folder): the ProStreet rotor is a
+    quad whose UV 0..1 spans the disc, so the disc is a circle of radius 0.5 with alpha outside it and in the centre hole."""
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32); x = (xx + 0.5) / size - 0.5; y = (yy + 0.5) / size - 0.5
+    r = np.hypot(x, y); ang = np.arctan2(y, x)
+    base = 150 + 40 * np.sin(r * 90) * (r > 0.2)                 # brushed rings
+    holes = (np.abs(r - 0.36) < 0.022) & (np.cos(ang * 18) > 0.55)   # drilled holes
+    holes |= (np.abs(r - 0.29) < 0.02) & (np.cos(ang * 18 + 1.0) > 0.55)
+    g = np.where(r < 0.2, 70, base)                              # hub area darker
+    g = np.where(r > 0.47, 95, g)                                # outer rim edge
+    a = ((r <= 0.5) & (r > 0.12) & ~holes).astype(np.uint8) * 255
+    rgb = np.stack([g, g, g * 1.02], -1).clip(0, 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([rgb, a]), 'RGBA')
+
+
 def filter_panels(src, dst, models):
     """Keep only panel blocks whose name is an exported model (blocks are 'name = { ... }' at column 0)."""
     t = open(src, errors='replace').read()
@@ -754,7 +772,7 @@ def main():
             if n.endswith('_' + psn) or n.endswith('KIT%s_%s' % (a.kit, psn)):
                 try: c.tex_out[out] = decode_ps_texture(c.ps.tex[h]).convert('RGBA'); break
                 except Exception as e: log('texture', n, 'failed:', e)
-    c.solid_tex('trim.tga', (30, 30, 32)); c.solid_tex('metal.tga', (120, 120, 125))
+    c.solid_tex('trim.tga', (30, 30, 32)); c.solid_tex('metal.tga', (120, 120, 125)); c.tex_out['rotor.tga'] = rotor_texture()
     used = {t for m in bgm.materials for t in m.tex if t}
     for name, img in c.tex_out.items():
         if name in used or name in ('shock.tga', 'common.tga', 'lights.tga'):
