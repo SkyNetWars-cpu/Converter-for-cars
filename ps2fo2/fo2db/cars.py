@@ -117,3 +117,34 @@ def add_car(db, template_path, cls, name, data_path, price=None, mass=None, over
     return dict(car=car_node_name, parts='%sCar%02d' % (prefix, num), number=num, car_index=cpos)
 
 
+
+
+def replace_car(db, car_path, name=None, price=None, mass=None, overrides=None, tires=None):
+    """Re-use an existing car slot: keep the node, its DataPath and its place in FlatOut2/Cars (no car-limit problem),
+    change its Name/Price/Mass and apply the overrides to its own Body/Engine/Gearbox/Suspension/Tires nodes.
+    Part nodes that are shared with another car are cloned first so that the other car is not changed."""
+    overrides = overrides or {}
+    ci = db.index(car_path); cn = db.nodes[ci]
+    shared = []
+    for kind in PART_KINDS:
+        ref = cn.find(kind).get()
+        users = sum(1 for c in db.children(db.index('root/Data/Cars')) for k in db.children(c) if db.nodes[k].find(kind).get() == ref)
+        if users > 1: shared.append(kind)
+    for kind in shared:                       # clone a private copy (appended at the end of the Parts/<kind> group)
+        src = db.nodes[db.nodes[ci].find(kind).get()]
+        n = Node('%sRep%d' % (src.name, ci), 0); n.values = clone_values(src)
+        pi = db.index('root/Data/Parts/' + kind); n.parent = pi
+        insert_node(db, subtree_end(db, pi), n)
+        ci = db.index(car_path); cn = db.nodes[ci]
+        old = cn.find(kind); old.payload = Value.make(kind, T_NODE, db.index('root/Data/Parts/%s/%s' % (kind, n.name))).payload
+    ci = db.index(car_path); cn = db.nodes[ci]
+    for kind in PART_KINDS:
+        node = db.nodes[cn.find(kind).get()]
+        _apply(node, overrides.get(kind), kind)
+        if kind == 'Tires' and tires: _apply(node, tires, 'Tires')
+    if name: set_value(cn, 'Name', T_STRING, name)
+    if price is not None: set_value(cn, 'Price', T_INT, int(price))
+    if mass is not None: set_value(cn, 'Mass', 9, mass)
+    _apply(cn, overrides.get('Car'), 'Car')
+    dp = {v.name: v.get() for v in cn.values}['DataPath']
+    return dict(car=cn.name, parts='existing', car_index=ci, data_path=dp, cloned_parts=shared)

@@ -30,12 +30,18 @@ def main():
     ap.add_argument('--ps', required=True); ap.add_argument('--donor', required=True)
     ap.add_argument('--spec', required=True); ap.add_argument('--db', required=True)
     ap.add_argument('--reg', required=True); ap.add_argument('--out', required=True)
+    ap.add_argument('--replace', help="DB path of an existing car to overwrite, e.g. root/Data/Cars/Professional/Car21 (same slot and folder, no car-limit problem)")
     ap.add_argument('--kit', default='00'); ap.add_argument('--lod', default='A')
     ap.add_argument('--ride-height', type=float, default=0.0)
     ap.add_argument('--optics-size', type=int, default=2048); ap.add_argument('--optics-scale', type=float, default=0.5)
     ap.add_argument('--convert-args', default='', help='extra arguments passed to convert.py (quoted)')
     a = ap.parse_args()
     spec = json.load(open(a.spec))
+    if a.replace:                                   # take class and folder from the car that is being replaced
+        from fo2db.fopdb import PDB as _P
+        _db = _P.load(a.db); _ci = _db.index(a.replace)
+        spec['class'] = a.replace.split('/')[3]
+        spec['data_path'] = {v.name: v.get() for v in _db.nodes[_ci].values}['DataPath'].replace('\\', '/')
     R = ['PIPELINE REPORT  car "%s"  class %s' % (spec['name'], spec['class']), 'NOT game-verified.', '']
     from convert import PS
     from fo2db.fopdb import PDB
@@ -44,18 +50,20 @@ def main():
 
     # 1. body and car folder -------------------------------------------------------------------------------
     car_dir = os.path.join(a.out, spec['data_path'])
-    cmd = [sys.executable, '-I', os.path.join(HERE, 'convert.py'), '--ps', a.ps, '--donor', a.donor, '--out', car_dir,
-           '--kit', a.kit, '--lod', a.lod, '--ride-height', str(a.ride_height)] + a.convert_args.split()
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode: sys.exit('convert.py failed:\n' + r.stdout[-1500:] + r.stderr[-1500:])
-    R.append('[1] body: ' + r.stdout.strip().splitlines()[-1])
+    cargs = ['--ps', a.ps, '--donor', a.donor, '--out', car_dir, '--kit', a.kit, '--lod', a.lod,
+             '--ride-height', str(a.ride_height)] + a.convert_args.split()
+    import runner
+    rc, out = runner.run_convert(cargs)
+    if rc: sys.exit('convert.py failed:\n' + out[-3000:])
+    R.append('[1] body: ' + out.strip().splitlines()[-1])
     R.append('    see %s/CONVERSION_REPORT.txt for the per-part decisions' % spec['data_path'])
 
     # 2. wheels --------------------------------------------------------------------------------------------
     db = PDB.load(a.db)
     mesh_id, skin_id = next_ids(db)
     ps = PS(a.ps, a.kit, a.lod)
-    shared = os.path.join(a.out, 'data', 'cars', 'shared'); os.makedirs(shared, exist_ok=True)
+    shared = os.path.join(a.out, os.path.dirname(spec['data_path'].rstrip('/')), 'shared')
+    os.makedirs(shared, exist_ok=True)      # (same folder and letter case as the cars)
     bgm, winfo = wheels.build(ps, mesh_id, skin_id)
     open(os.path.join(shared, 'tire_%d.bgm' % mesh_id), 'wb').write(bgm.dump())
     write_dds_dxt3(wheels.tire_atlas(), os.path.join(shared, 'tire_%02d.dds' % skin_id))
@@ -74,9 +82,9 @@ def main():
     R.append('    CHECK: lights.ini Mapping values are stock defaults (meaning unconfirmed); atlas size must be accepted by the game')
 
     # 4. database ------------------------------------------------------------------------------------------
-    info = tuning.register(db, spec, winfo['db'])
+    info = tuning.register(db, spec, winfo['db'], replace=a.replace)
     open(os.path.join(a.out, 'flatout2.db'), 'wb').write(db.dump())
-    R.append('[4] database: ' + tuning.format_report(info).replace('\n', '\n    '))
+    R.append('[4] database: ' + ('REPLACED existing car %s (folder %s)' % (a.replace, spec['data_path']) if a.replace else 'new car added') + '\n    ' + tuning.format_report(info).replace('\n', '\n    '))
     R.append('    CHECK: engine/gearbox/suspension numbers are heuristics; tune after driving it')
     R += ['', 'MANUAL REVIEW LIST',
           ' - wheel position (axles, track, height): use --wheel-z, --track-front/rear, --ride-height, --front/rear-axle-x',

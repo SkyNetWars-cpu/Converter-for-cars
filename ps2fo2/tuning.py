@@ -13,7 +13,7 @@ import json, math, sys, os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fo2db.fopdb import PDB
-from fo2db.cars import add_car, PART_KINDS
+from fo2db.cars import add_car, replace_car, PART_KINDS
 
 DRIVE = {'FWD': (True, False, 216, 216), 'RWD': (False, True, 217, 217), 'AWD': (True, True, 216, 217)}
 # real hp range expected for each class (used to place a prototype inside the class band)
@@ -55,11 +55,11 @@ def gear_table(n, first, top):
     return [first * (top / first) ** (i / (n - 1)) for i in range(n)]
 
 
-def tune(db, spec, tire=None):
+def tune(db, spec, tire=None, replace=None):
     """-> dict(template, class, overrides, price, mass, report[list of (section, key, was, now)])"""
     cls = spec['class']; sport = spec.get('sport', 0.10)
     n = int(spec.get('gears', 5)); mass = float(spec['mass_kg'])
-    tpl = pick_template(db, cls, spec['drive'], mass)
+    tpl = replace or pick_template(db, cls, spec['drive'], mass)
     ti = db.index(tpl); tn = db.nodes[ti]
     old = {k: vals(db, tn.find(k).get()) for k in PART_KINDS}
     (plo, phi), (qlo, qhi) = class_band(db, cls)
@@ -105,8 +105,13 @@ def tune(db, spec, tire=None):
     return dict(template=tpl, cls=cls, overrides=ov, price=spec.get('price'), mass=[round(mass), round(mass * 1.10)], report=report)
 
 
-def register(db, spec, tire=None):
-    t = tune(db, spec, tire)
+def register(db, spec, tire=None, replace=None):
+    """replace='root/Data/Cars/<Class>/CarNN' re-uses that slot (same DataPath, no car-limit issue); otherwise a new car is added."""
+    t = tune(db, spec, tire, replace)
+    if replace:
+        info = replace_car(db, replace, spec['name'], t['price'], t['mass'], t['overrides'], (t['overrides'] or {}).get('Tires'))
+        info['report'] = t['report']; info['template'] = replace
+        return info
     info = add_car(db, t['template'], t['cls'], spec['name'], spec['data_path'], price=t['price'], mass=t['mass'],
                    overrides=t['overrides'])
     info['report'] = t['report']; info['template'] = t['template']
@@ -119,7 +124,7 @@ def format_report(info):
     return '\n'.join(L)
 
 
-if __name__ == '__main__':
+def main():
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument('--db', required=True); ap.add_argument('--spec', required=True); ap.add_argument('--out', required=True)
@@ -130,3 +135,7 @@ if __name__ == '__main__':
     info = register(db, spec, tire)
     open(a.out, 'wb').write(db.dump())
     print(format_report(info))
+
+
+if __name__ == '__main__':
+    main()

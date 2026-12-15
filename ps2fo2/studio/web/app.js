@@ -1,0 +1,150 @@
+import * as THREE from '../vendor/three.module.js';
+import {OrbitControls} from '../vendor/OrbitControls.js';
+
+const $ = s => document.querySelector(s);
+const view = $('#view');
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14171c);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x26211f, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(4, 8, 5); scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9fb4ff, 0.5); fill.position.set(-5, 3, -4); scene.add(fill);
+const grid = new THREE.GridHelper(12, 24, 0x39414d, 0x23282f); scene.add(grid);
+const root = new THREE.Group(); scene.add(root);          // FO2 -> three: x is mirrored (FO2 is left handed)
+
+const COL = {body: 0xb83a34, glass: 0x6b8fb0, tyre: 0x232326, rim: 0xa9adb5, metal: 0x777a82, trim: 0x2a2a2e, light: 0xe8d9a8, other: 0x8d939c};
+const catOf = (m, mat) => {
+  if (m.kind === 'wheel') return /rotor|brake/.test(mat) ? 'metal' : 'tyre';
+  if (/window/.test(mat)) return 'glass'; if (/light/.test(mat)) return 'light';
+  if (/rotor|metal|shear|scale|common/.test(mat)) return 'metal'; if (/trim|engine|interior|misc/.test(mat)) return 'trim';
+  if (/body|badging|brakelight/.test(mat)) return 'body'; return 'other';
+};
+const f32 = s => new Float32Array(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer);
+const u32 = s => new Uint32Array(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer);
+
+let S = null, meshes = [], texCache = {}, wheelGroups = {}, dummies = new THREE.Group(), base = {}, off = {};
+const loader = new THREE.TextureLoader();
+function tex(name) {
+  if (!name) return null; if (texCache[name]) return texCache[name];
+  const t = loader.load('/tex/' + encodeURIComponent(name) + '?' + Date.now(), () => render()); t.flipY = false;
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return texCache[name] = t;
+}
+function skinFor(mat) { return mat === 'body' ? (S.textures.find(t => /^skin1\.dds$/i.test(t))) : null; }
+
+function geometry(sf) {
+  const g = new THREE.BufferGeometry(); const p = f32(sf.pos);
+  for (let i = 0; i < p.length; i += 3) p[i] = -p[i];                        // mirror X
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  if (sf.nrm) { const n = f32(sf.nrm); for (let i = 0; i < n.length; i += 3) n[i] = -n[i]; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
+  if (sf.uv) g.setAttribute('uv', new THREE.BufferAttribute(f32(sf.uv), 2));
+  const idx = u32(sf.idx); for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }   // keep winding after the mirror
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); if (!sf.nrm) g.computeVertexNormals(); return g;
+}
+
+function build() {
+  root.clear(); meshes = []; wheelGroups = {}; texCache = {}; off = {};
+  const matInfo = Object.fromEntries(S.materials.map(m => [m.name, m]));
+  for (const w of ['fl', 'fr', 'rl', 'rr']) { const g = new THREE.Group(); g.name = w; root.add(g); wheelGroups[w] = g; }
+  const wheelOf = n => { const m = /_(fl|fr|rl|rr)(_shadow)?$/.exec(n); return m ? m[1] : null; };
+  for (const m of S.models) {
+    if (/shadow$/.test(m.name)) continue;
+    const w = (m.kind === 'wheel' || /^(wheelhub|susp|shock)_/.test(m.name)) ? wheelOf(m.name) : null;
+    const wheelPart = m.kind === 'wheel' || /^wheelhub_/.test(m.name);
+    const holder = w && wheelPart ? wheelGroups[w] : root;
+    const sub = new THREE.Group(); sub.name = m.name; holder.add(sub);
+    if (m.kind === 'wheel') { const d = S.objects['placeholder_tire_' + w]; sub.position.set(-d[0], d[1], d[2]); }
+    for (const sf of m.surfaces) {
+      const info = matInfo[sf.material] || {}; const cat = catOf(m, sf.material);
+      const mat = new THREE.MeshStandardMaterial({color: COL[cat], roughness: cat === 'tyre' ? 0.9 : 0.45, metalness: cat === 'metal' || cat === 'rim' ? 0.7 : 0.1, side: THREE.DoubleSide});
+      if (cat === 'glass') { mat.transparent = true; mat.opacity = 0.45; }
+      if (info.alpha && cat !== 'glass') { mat.alphaTest = 0.4; }
+      const mesh = new THREE.Mesh(geometry(sf), mat); mesh.userData = {model: m.name, mat: sf.material, cat, info, base: mat.color.getHex()};
+      sub.add(mesh); meshes.push(mesh);
+    }
+  }
+  // dummies
+  dummies = new THREE.Group(); root.add(dummies); dummies.visible = $('#oDum').checked;
+  const sg = new THREE.SphereGeometry(0.025, 8, 8), sm = new THREE.MeshBasicMaterial({color: 0xffd23f});
+  for (const [n, p] of Object.entries(S.objects)) { const s = new THREE.Mesh(sg, sm); s.position.set(-p[0], p[1], p[2]); s.name = n; dummies.add(s); }
+  // parts list
+  const L = $('#parts'); L.innerHTML = '';
+  const names = S.models.filter(m => !/shadow$/.test(m.name)).map(m => m.name);
+  for (const n of names) { const l = document.createElement('label'); l.className = 'row'; l.innerHTML = `<input type="checkbox" checked data-p="${n}"> ${n}`; L.appendChild(l); }
+  L.onchange = e => { const o = root.getObjectByName(e.target.dataset.p); if (o) o.visible = e.target.checked; render(); };
+  applyView(); applyOffsets(); sliders(); render();
+}
+
+function applyView() {
+  const useTex = $('#oTex').checked, wire = $('#oWire').checked, xr = $('#oXray').checked;
+  for (const mesh of meshes) {
+    const m = mesh.material, u = mesh.userData; m.wireframe = wire;
+    const skin = skinFor(u.mat); const tn = skin || (u.info.tex && u.info.tex[0]);
+    const t = useTex && tn && S.textures.some(x => x.toLowerCase() === String(tn).toLowerCase()) ? tex(tn) : null;
+    if (t) { m.map = t; m.color.set(0xffffff); } else { m.map = null; m.color.setHex(u.base); }
+    if (u.info.alpha && t && u.cat !== 'glass') m.alphaTest = 0.4;
+    if (xr && u.cat === 'body') { m.transparent = true; m.opacity = 0.25; m.depthWrite = false; } else if (u.cat !== 'glass') { m.transparent = false; m.opacity = 1; m.depthWrite = true; }
+    m.needsUpdate = true;
+  }
+  dummies.visible = $('#oDum').checked; render();
+}
+
+// ---------- wheel sliders (deltas relative to the loaded car) ----------
+const SL = [
+  ['dzf', 'передняя ось, вперёд/назад', -0.3, 0.3], ['dzr', 'задняя ось, вперёд/назад', -0.3, 0.3],
+  ['dxf', 'колея спереди (на сторону)', -0.15, 0.15], ['dxr', 'колея сзади (на сторону)', -0.15, 0.15],
+  ['dy', 'высота колёс (вверх/вниз)', -0.15, 0.15]];
+function sliders() {
+  const box = $('#sliders'); box.innerHTML = '';
+  for (const [k, t, lo, hi] of SL) {
+    const d = document.createElement('div'); d.className = 'sl';
+    d.innerHTML = `<div class="t"><span>${t}</span><span id="v_${k}">0.000 м</span></div><input type="range" id="s_${k}" min="${lo}" max="${hi}" step="0.001" value="${off[k] || 0}">`;
+    box.appendChild(d); d.querySelector('input').oninput = e => { off[k] = parseFloat(e.target.value); applyOffsets(); render(); };
+  }
+}
+function applyOffsets() {
+  for (const k of ['dzf', 'dzr', 'dxf', 'dxr', 'dy']) { off[k] = off[k] || 0; const v = $('#v_' + k); if (v) v.textContent = off[k].toFixed(3) + ' м'; }
+  for (const [w, g] of Object.entries(wheelGroups)) {
+    const front = w[0] === 'f', left = w[1] === 'l';
+    // FO2 left wheels have negative x, which is positive in three (mirrored); "outward" widens the track
+    g.position.set((left ? 1 : -1) * (front ? off.dxf : off.dxr), off.dy, front ? off.dzf : off.dzr);
+  }
+  const F = S && S.frame;
+  if (F) {
+    const a = convertArgs(); $('#args').textContent = Object.entries(a).map(([k, v]) => `--${k.replace(/_/g, '-')} ${v.toFixed(3)}`).join('\n');
+  }
+}
+function convertArgs() {
+  const F = S.frame;
+  return {front_axle_x: F.front_axle_x + off.dzf, rear_axle_x: F.rear_axle_x + off.dzr, track_front: F.track_front + 2 * off.dxf,
+          track_rear: F.track_rear + 2 * off.dxr, ride_height: F.ride_height - off.dy};
+}
+
+// ---------- camera ----------
+function fit(dir) {
+  const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  const r = Math.max(s.x, s.y, s.z) * 1.25; controls.target.copy(c);
+  const d = {side: [1, 0.15, 0], front: [0, 0.2, 1], top: [0, 1, 0.001], q: [0.9, 0.5, 0.9]}[dir];
+  camera.position.set(c.x + d[0] * r * 1.6, c.y + d[1] * r * 1.6, c.z + d[2] * r * 1.6); camera.updateProjectionMatrix(); controls.update(); render();
+}
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }
+function render() { renderer.render(scene, camera); }
+controls.addEventListener('change', render); addEventListener('resize', resize);
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => fit(b.dataset.cam));
+['oTex', 'oWire', 'oXray', 'oDum'].forEach(i => $('#' + i).onchange = applyView);
+$('#reset').onclick = () => { off = {}; sliders(); applyOffsets(); render(); };
+$('#apply').onclick = async () => {
+  if (!S.frame) return; $('#msg').textContent = 'Пересборка…';
+  const r = await (await fetch('/api/reconvert', {method: 'POST', body: JSON.stringify(convertArgs())})).json();
+  $('#msg').textContent = r.ok ? 'Готово, машина пересобрана.' : 'Ошибка:\n' + r.log;
+  if (r.ok) { await load(); }
+};
+
+async function load() {
+  S = await (await fetch('/api/scene')).json(); off = {}; build();
+  const F = S.frame; $('#hud').textContent = `моделей: ${S.models.length}` + (F ? `\nколёсная база: ${(F.front_axle_x - F.rear_axle_x).toFixed(3)} м\nколея: ${F.track_front.toFixed(3)} / ${F.track_rear.toFixed(3)} м\nрадиус шины: ${F.wheel_radius.toFixed(3)} м` : '');
+  resize(); fit('q');
+}
+load(); resize();

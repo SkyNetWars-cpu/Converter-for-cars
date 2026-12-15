@@ -1,0 +1,24 @@
+name: build-exe
+# Builds VehicleStudio.exe (converter + pipeline + 3D studio) on Windows. Run it from the Actions tab (Run workflow)
+# or it runs on every push to this branch that touches ps2fo2/. The exe appears under "Artifacts" of the run.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [claude/ps2fo2-converter]
+    paths: ['ps2fo2/**', '.github/workflows/build-exe.yml']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy pillow pyinstaller
+      - name: Build
+        working-directory: ps2fo2
+        run: pyinstaller --onefile --name VehicleStudio --add-data "studio/web;studio/web" --add-data "studio/vendor;studio/vendor" --add-data "data;data" --hidden-import runner vs.py
+      - name: Smoke test
+        working-directory: ps2fo2
+        run: dist\VehicleStudio.exe convert --help
+      - uses: actions/upload-artifact@v4
+        with: { name: VehicleStudio-exe, path: ps2fo2/dist/VehicleStudio.exe }

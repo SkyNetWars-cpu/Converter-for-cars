@@ -697,7 +697,7 @@ def write_report(conv, bgm, out):
     ps = conv.ps; kit = 'KIT' + conv.a.kit
     rows = []
     why = [('_DRIVER_', 'replace: original FlatOut 2 driver must be used (workflow doc sec.2)'),
-           ('WHEEL_TIRE', 'replace: FO2 shared wheel/tyre resources; tyre geometry is not exported'),
+           ('WHEEL_TIRE', 'replace: wheels are built separately into shared/tire_N.bgm (wheels.py)'),
            ('BRAKE', 'replace: FO2 donor brake geometry is used (use --ps-brakes to export ProStreet brakes)'),
            ('ROLL_CAGE', 'review manually: not exported'), ('SPOILER', 'review manually: alternative spoiler variant not exported'),
            ('WINDTUNNEL', 'review manually: tuning variant not exported'), ('UNIVERSAL', 'review manually: not exported')]
@@ -721,11 +721,14 @@ def write_report(conv, bgm, out):
             'crash.dat is PROCEDURAL (%s), not authentic damage data' % conv.a.crash,
             'suspension, shocks%s, steering wheel, cooling fan are donor-derived' % ('' if conv.a.ps_brakes else ', wheel hubs/brakes'),
             'ProStreet driver not imported; FlatOut 2 driver is not part of body.bgm',
-            'flatout2.db NOT modified',
+            'flatout2.db is changed by pipeline.py / tuning.py, not by convert.py',
             'output verified structurally and by orthographic renders only - NOT game-verified']
     man = dict(source=conv.a.ps, donor=conv.a.donor, options={k: v for k, v in vars(conv.a).items()},
                parts=rows, heuristics=heur, models=[m.name for m in bgm.models], materials=[m.name for m in bgm.materials],
-               files=sorted(os.listdir(out)))
+               files=sorted(os.listdir(out)),
+               frame=dict(front_axle_x=conv.xf, rear_axle_x=conv.xr, track_front=conv.track_f * 2, track_rear=conv.track_r * 2,
+                          wheel_z=conv.zc, ride_height=conv.a.ride_height, xc=conv.xc, wheel_radius=conv.wheel_r,
+                          tire_width=conv.tire_width, y0=Y0))
     json.dump(man, open(os.path.join(out, 'conversion_report.json'), 'w'), indent=1, default=str)
     with open(os.path.join(out, 'CONVERSION_REPORT.txt'), 'a') as f:
         f.write('\nHEURISTICS / SUBSTITUTIONS\n' + '\n'.join(' - ' + h for h in heur) + '\n\nPARTS\n')

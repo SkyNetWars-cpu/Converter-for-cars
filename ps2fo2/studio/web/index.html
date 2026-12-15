@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vehicle Studio</title>
+<style>
+:root{--bg:#14171c;--panel:#1d2128;--line:#2c323c;--text:#e6e9ee;--mut:#8f98a6;--acc:#e2563f}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif}
+#app{display:grid;grid-template-columns:260px 1fr 300px;height:100%}
+.side{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:10px}
+.side.r{border-right:0;border-left:1px solid var(--line)}
+h3{margin:12px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+#view{position:relative;min-width:0}canvas{display:block;width:100%;height:100%}
+label.row{display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer}
+.sl{margin:8px 0}.sl .t{display:flex;justify-content:space-between;color:var(--mut)}.sl input{width:100%}
+button{background:#2a303a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;margin:2px 2px 2px 0}
+button:hover{border-color:var(--acc)}button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+#hud{position:absolute;left:10px;top:10px;color:var(--mut);pointer-events:none;white-space:pre}
+#msg{margin-top:8px;color:var(--mut);white-space:pre-wrap;font-size:12px}
+.note{color:var(--mut);font-size:12px}
+@media(max-width:900px){#app{grid-template-columns:1fr}.side{max-height:34vh}}
+</style></head><body>
+<div id="app">
+ <div class="side" id="left"><h3>Детали</h3><div id="parts"></div></div>
+ <div id="view"><div id="hud"></div></div>
+ <div class="side r" id="right">
+  <h3>Вид</h3>
+  <label class="row"><input type="checkbox" id="oTex" checked>текстуры</label>
+  <label class="row"><input type="checkbox" id="oWire">каркас</label>
+  <label class="row"><input type="checkbox" id="oXray">прозрачный кузов</label>
+  <label class="row"><input type="checkbox" id="oDum">точки (dummy)</label>
+  <div><button data-cam="side">сбоку</button><button data-cam="front">спереди</button><button data-cam="top">сверху</button><button data-cam="q">3/4</button></div>
+  <h3>Колёса</h3>
+  <div class="note">Ползунки двигают колёса сразу. «Применить» пересобирает машину с этими значениями (нужен запуск с --ps и --donor).</div>
+  <div id="sliders"></div>
+  <div><button id="reset">сбросить</button><button id="apply" class="p">применить</button></div>
+  <div id="msg"></div>
+  <h3>Параметры для convert.py</h3><div class="note" id="args"></div>
+ </div>
+</div>
+<script type="module" src="/web/app.js"></script></body></html>
