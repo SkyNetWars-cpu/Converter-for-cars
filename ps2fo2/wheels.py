@@ -98,6 +98,18 @@ def build(ps, mesh_id, skin_id, front='WHEEL_TIRE_FRONT', rear='WHEEL_TIRE_REAR'
                          'FrontWidth': round(w, 4), 'RearWidth': round(w, 4)})
 
 
+def tire_atlas():
+    """Placeholder 256x128 wheel texture in the stock layout: left half = tyre rubber, right half = rim metal.
+    (the generic NFS WHEEL / TIRE_STYLE textures are not in the car folder, so real textures must be painted later)"""
+    from PIL import Image
+    yy, xx = np.mgrid[0:128, 0:256].astype(np.float32)
+    left = xx < 128
+    rub = 38 + 10 * np.sin(xx * 1.4) * (yy > 64)                       # faint tread pattern
+    met = 170 + 25 * np.sin(yy * 0.35) + 0 * xx                        # brushed silver
+    g = np.where(left, rub, met).clip(0, 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([g, g, np.minimum(g.astype(int) + 4, 255).astype(np.uint8), np.full_like(g, 255)]), 'RGBA')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--ps', required=True); ap.add_argument('--out', required=True)

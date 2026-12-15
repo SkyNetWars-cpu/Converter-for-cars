@@ -355,13 +355,13 @@ class Converter:
         wheels = {}
         for n, (x, side, T) in {'fl': (self.xf, 1, self.track_f), 'fr': (self.xf, -1, self.track_f),
                                 'rl': (self.xr, 1, self.track_r), 'rr': (self.xr, -1, self.track_r)}.items():
-            wheels[n] = dict(ps=np.array([x, side * T, self.zc]), side=side)
+            wheels[n] = dict(ps=np.array([x, side * T, self.zc - self.a.ride_height]), side=side)
             wp = ps.get('WHEEL_TIRE_FRONT' if n[0] == 'f' else 'WHEEL_TIRE_REAR')
             mk = find_marker(wp, binhash('BRAKE_FRONT')) if wp is not None else None
             bo = mk[0] if mk else (0.0, 0.0, 0.0)        # brake origin relative to the wheel origin (wheel-local ProStreet axes)
             wheels[n]['brake_marker'] = bo
             # wheel origin is the hub face (tyre centre plane lies HUB_OFFSET outboard); right side is mirrored
-            wheels[n]['hub_ps'] = np.array([x + bo[0], side * (T - HUB_OFFSET + bo[1]), self.zc + bo[2]])
+            wheels[n]['hub_ps'] = np.array([x + bo[0], side * (T - HUB_OFFSET + bo[1]), self.zc - self.a.ride_height + bo[2]])
             wheels[n]['fo2'] = self.T(wheels[n]['ps'][None])[0]
             wheels[n]['hub_fo2'] = self.T(wheels[n]['hub_ps'][None])[0]
         self.wheels = wheels
@@ -744,6 +744,7 @@ def main():
     ap.add_argument('--front-axle-x', type=float, default=None); ap.add_argument('--rear-axle-x', type=float, default=None)
     ap.add_argument('--track-front', type=float, default=None); ap.add_argument('--track-rear', type=float, default=None)
     ap.add_argument('--wheel-z', type=float, default=None)
+    ap.add_argument('--ride-height', type=float, default=0.0, help='lower the wheels by this many metres relative to the body (ground clearance); the NFS model has the body bottom at tyre-bottom level')
     ap.add_argument('--seat-x', type=float, default=0.05); ap.add_argument('--seat-y', type=float, default=0.36)
     ap.add_argument('--seat-z', type=float, default=0.17)
     ap.add_argument('--no-seats', action='store_true'); ap.add_argument('--no-spoiler', action='store_true')
