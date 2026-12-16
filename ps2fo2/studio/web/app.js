@@ -50,11 +50,10 @@ function build() {
   for (const w of ['fl', 'fr', 'rl', 'rr']) { const g = new THREE.Group(); g.name = w; root.add(g); wheelGroups[w] = g; }
   const wheelOf = n => { const m = /_(fl|fr|rl|rr)(_shadow)?$/.exec(n); return m ? m[1] : null; };
   for (const m of S.models) {
-    if (/shadow$/.test(m.name)) continue;
     const w = (m.kind === 'wheel' || /^(wheelhub|susp|shock)_/.test(m.name)) ? wheelOf(m.name) : null;
     const wheelPart = m.kind === 'wheel' || /^wheelhub_/.test(m.name);
     const holder = w && wheelPart ? wheelGroups[w] : root;
-    const sub = new THREE.Group(); sub.name = m.name; holder.add(sub);
+    const sub = new THREE.Group(); sub.name = m.name; sub.visible = !/shadow$/.test(m.name); holder.add(sub);
     if (m.kind === 'wheel') { const d = S.objects['placeholder_tire_' + w]; sub.position.set(-d[0], d[1], d[2]); }
     for (const sf of m.surfaces) {
       const info = matInfo[sf.material] || {}; const cat = catOf(m, sf.material);
@@ -71,8 +70,8 @@ function build() {
   for (const [n, p] of Object.entries(S.objects)) { const s = new THREE.Mesh(sg, sm); s.position.set(-p[0], p[1], p[2]); s.name = n; dummies.add(s); }
   // parts list
   const L = $('#parts'); L.innerHTML = '';
-  const names = S.models.filter(m => !/shadow$/.test(m.name)).map(m => m.name);
-  for (const n of names) { const l = document.createElement('label'); l.className = 'row'; l.innerHTML = `<input type="checkbox" checked data-p="${n}"> ${n}`; L.appendChild(l); }
+  const names = S.models.map(m => m.name);
+  for (const n of names) { const l = document.createElement('label'); l.className = 'row'; l.innerHTML = `<input type="checkbox" ${/shadow$/.test(n) ? "" : "checked"} data-p="${n}"> ${n}${/shadow$/.test(n) ? " (тень)" : ""}`; L.appendChild(l); }
   L.onchange = e => { const o = root.getObjectByName(e.target.dataset.p); if (o) o.visible = e.target.checked; render(); };
   applyView(); applyOffsets(); sliders(); render();
 }
