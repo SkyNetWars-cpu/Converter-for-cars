@@ -17,11 +17,18 @@ button:hover{border-color:var(--acc)}button.p{background:var(--acc);border-color
 #msg{margin-top:8px;color:var(--mut);white-space:pre-wrap;font-size:12px}
 .note{color:var(--mut);font-size:12px}
 @media(max-width:900px){#app{grid-template-columns:1fr}.side{max-height:34vh}}
+.car{padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin:3px 0;cursor:pointer}.car.cur{border-color:var(--acc)}
+.badge{float:right;font-size:11px;padding:0 6px;border-radius:8px;background:#333}.b-auto_ok{background:#2f7d4a}.b-review{background:#a8741a}.b-error{background:#a33}.b-approved{background:#2b6cb0}.b-exported{background:#555}.b-rejected{background:#444;color:#999}
+#spec label{display:flex;justify-content:space-between;gap:6px;margin:3px 0}#spec input,#spec select{width:110px;background:#14171c;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:2px 4px}
 </style></head><body>
 <div id="app">
- <div class="side" id="left"><h3>Детали</h3><div id="parts"></div></div>
+ <div class="side" id="left"><div id="carbox" style="display:none"><h3>Машины <span id="cnt" class="note"></span></h3><div id="cars"></div>
+  <div style="margin-top:6px"><button id="scan">+ добавить папку</button><button id="export" class="p">экспорт принятых</button></div><div id="bmsg" class="note" style="white-space:pre-wrap"></div></div><h3>Детали</h3><div id="parts"></div></div>
  <div id="view"><div id="hud"></div></div>
  <div class="side r" id="right">
+  <div id="decide" style="display:none"><h3>Решение</h3><div id="cinfo" class="note"></div>
+   <div><button id="ok" class="p">принять</button><button id="rev">на доработку</button><button id="rej">отклонить</button></div>
+   <h3>Параметры машины</h3><div id="spec"></div></div>
   <h3>Вид</h3>
   <label class="row"><input type="checkbox" id="oTex" checked>текстуры</label>
   <label class="row"><input type="checkbox" id="oWire">каркас</label>

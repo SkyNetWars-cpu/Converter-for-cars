@@ -3,6 +3,7 @@
 
   vs studio   --car <car folder> [--wheels tire_N.bgm] [--ps <NFS car dir> --donor <FO2 car dir>]   3D studio in the browser
   vs pipeline --ps ... --donor ... --spec car.json --db flatout2.db --reg <dir> --out <dir> [--replace root/Data/Cars/Class/CarNN]
+  vs batch    scan --in <folder> --work <dir> --donor <car>  |  export --work <dir> --db flatout2.db --out <dir>
   vs convert  --ps ... --donor ... --out ...            body only
   vs wheels   --ps ... --out ... --mesh-id N --skin-id M
   vs optics   --ps ... --reg ...
@@ -11,11 +12,11 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import convert, pipeline, wheels, optics, tuning            # noqa  (explicit imports so the exe bundles them)
+import convert, pipeline, wheels, optics, tuning, batch            # noqa  (explicit imports so the exe bundles them)
 from studio import server
 
 CMDS = {'studio': server.main, 'pipeline': pipeline.main, 'convert': convert.main, 'wheels': wheels.main,
-        'optics': optics.main, 'tuning': tuning.main}
+        'optics': optics.main, 'batch': batch.main, 'tuning': tuning.main}
 
 
 def main():

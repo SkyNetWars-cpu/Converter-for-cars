@@ -139,12 +139,41 @@ $('#apply').onclick = async () => {
   if (!S.frame) return; $('#msg').textContent = 'Пересборка…';
   const r = await (await fetch('/api/reconvert', {method: 'POST', body: JSON.stringify(convertArgs())})).json();
   $('#msg').textContent = r.ok ? 'Готово, машина пересобрана.' : 'Ошибка:\n' + r.log;
-  if (r.ok) { await load(); }
+  await refreshCars(); if (r.ok) { await load(); }
 };
 
+const ST = {auto_ok: 'авто-ок', review: 'проверить', error: 'ошибка', approved: 'принята', exported: 'экспортирована', rejected: 'отклонена', new: 'новая'};
+const SPECF = [['class', 'класс', ['Beginner', 'Amateur', 'Professional', 'Bonus']], ['drive', 'привод', ['FWD', 'RWD', 'AWD']], ['hp', 'л.с.'], ['torque_nm', 'момент Н·м'], ['mass_kg', 'масса кг'], ['vmax_kmh', 'макс. км/ч'], ['gears', 'передачи'], ['price', 'цена']];
+let CARS = {cur: null, cars: [], batch: false};
+const post = (u, b) => fetch(u, {method: 'POST', body: JSON.stringify(b || {})}).then(r => r.json());
+async function refreshCars() {
+  CARS = await (await fetch('/api/cars')).json(); if (!CARS.batch) return;
+  $('#carbox').style.display = ''; $('#decide').style.display = '';
+  $('#cnt').textContent = `(${CARS.cars.filter(c => c.status === 'approved').length} принято из ${CARS.cars.length})`;
+  $('#cars').innerHTML = CARS.cars.map(c => `<div class="car ${c.id === CARS.cur ? 'cur' : ''}" data-id="${c.id}"><span class="badge b-${c.status}">${ST[c.status] || c.status}</span>${c.name || c.id}<div class="note">уверенность ${Math.round((c.confidence || 0) * 100)}%</div></div>`).join('');
+  document.querySelectorAll('.car').forEach(e => e.onclick = async () => { await post('/api/select', {id: e.dataset.id}); await refreshCars(); await load(); });
+  const c = CARS.cars.find(c => c.id === CARS.cur); if (!c) return;
+  $('#cinfo').innerHTML = `<b>${c.name || c.id}</b> — уверенность ${Math.round((c.confidence || 0) * 100)}%<br>` + (c.reasons || []).map(r => '• ' + r).join('<br>') + (c.slot ? `<br>слот: ${c.slot}` : '');
+  $('#spec').innerHTML = `<label>название<input data-k="name" value="${c.name || c.id}"></label>` + SPECF.map(([k, l, opts]) => `<label>${l}${opts ? `<select data-k="${k}">${opts.map(o => `<option ${c.spec[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<input data-k="${k}" value="${c.spec[k] ?? ''}">`}</label>`).join('');
+  document.querySelectorAll('#spec [data-k]').forEach(e => e.onchange = async () => {
+    const k = e.dataset.k, v = e.value; if (k === 'name') await post('/api/set', {id: c.id, name: v});
+    else await post('/api/set', {id: c.id, spec: {[k]: isNaN(v) || v === '' ? v : Number(v)}}); await refreshCars();
+  });
+}
+const setStatus = async s => { await post('/api/set', {id: CARS.cur, status: s}); await refreshCars(); };
+$('#ok').onclick = () => setStatus('approved'); $('#rev').onclick = () => setStatus('review'); $('#rej').onclick = () => setStatus('rejected');
+$('#scan').onclick = async () => {
+  const p = prompt('Папка с машинами NFS (на компьютере, где запущена студия):'); if (!p) return;
+  $('#bmsg').textContent = 'Конвертация…'; const r = await post('/api/scan', {in: p}); $('#bmsg').textContent = r.ok ? 'Готово.' : r.log; await refreshCars();
+};
+$('#export').onclick = async () => {
+  const n = CARS.cars.filter(c => c.status === 'approved').length; if (!n) { $('#bmsg').textContent = 'Нет принятых машин.'; return; }
+  const db = prompt('Путь к flatout2.db (оригинал):', ''); if (!db) return;
+  $('#bmsg').textContent = 'Экспорт…'; const r = await post('/api/export', {db}); $('#bmsg').textContent = (r.ok ? 'Готово:\n' : 'Ошибка:\n') + r.log; await refreshCars();
+};
 async function load() {
   S = await (await fetch('/api/scene')).json(); off = {}; build();
   const F = S.frame; $('#hud').textContent = `моделей: ${S.models.length}` + (F ? `\nколёсная база: ${(F.front_axle_x - F.rear_axle_x).toFixed(3)} м\nколея: ${F.track_front.toFixed(3)} / ${F.track_rear.toFixed(3)} м\nрадиус шины: ${F.wheel_radius.toFixed(3)} м` : '');
   resize(); fit('q');
 }
-load(); resize();
+refreshCars().then(load); resize();
