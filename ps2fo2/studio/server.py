@@ -47,6 +47,35 @@ def select(cid):
     return True
 
 
+def crash_get():
+    import crashio, numpy as np, base64
+    from fobgm import BGM
+    cd = crashio.read(os.path.join(CFG['car'], 'crash.dat')); b = BGM.load(os.path.join(CFG['car'], 'body.bgm'))
+    names = [m.name for m in b.models]; out = {}
+    for m in cd:
+        if m['name'] not in names: continue
+        mi = names.index(m['name']); piv = np.array(b.meshes[mi].matrix[12:15], dtype=np.float32)
+        out[m['name']] = [dict(orig=base64.b64encode((s['rec'][:, 0:3] + piv).astype('<f4').tobytes()).decode(),
+                               crash=base64.b64encode((s['rec'][:, 3:6] + piv).astype('<f4').tobytes()).decode()) for s in m['surfs']]
+    return out
+
+
+def crash_set(data):
+    import crashio, numpy as np, base64
+    from fobgm import BGM
+    p = os.path.join(CFG['car'], 'crash.dat'); cd = crashio.read(p); b = BGM.load(os.path.join(CFG['car'], 'body.bgm'))
+    names = [m.name for m in b.models]
+    for m in cd:
+        if m['name'] not in data: continue
+        piv = np.array(b.meshes[names.index(m['name'])].matrix[12:15], dtype=np.float32)
+        for s, new in zip(m['surfs'], data[m['name']]):
+            a = np.frombuffer(base64.b64decode(new), '<f4').reshape(-1, 3)
+            if len(a) == len(s['rec']): s['rec'][:, 3:6] = a - piv
+    crashio.write(cd, p)
+    if BATCH:                                   # remember the hand-made damage so a re-convert can re-apply it
+        import shutil; shutil.copy(p, os.path.join(BATCH['work'], 'cars', BATCH['cur'], 'crash_user.dat'))
+
+
 def reconvert(params):
     if BATCH:
         import batch
@@ -75,6 +104,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); p = unquote(u.path)
         if p == '/api/cars':
             return self.send(200, json.dumps(dict(cur=BATCH.get('cur'), cars=BATCH['m']['cars'] if BATCH else [], batch=bool(BATCH))).encode(), 'application/json')
+        if p == '/api/crash':
+            with LOCK: return self.send(200, json.dumps(crash_get()).encode(), 'application/json')
         if p == '/api/scene':
             if not CFG.get('car'): return self.send(200, b'{"models":[],"materials":[],"textures":[]}', 'application/json')
             with LOCK: return self.send(200, scene_json(), 'application/json')
@@ -94,6 +125,8 @@ class H(BaseHTTPRequestHandler):
                 ok, log = reconvert(params)
                 return self.send(200, json.dumps(dict(ok=ok, log=log)).encode(), 'application/json')
         n = int(self.headers.get('Content-Length', 0)); b = json.loads(self.rfile.read(n) or b'{}') if n else {}
+        if self.path == '/api/crash':
+            with LOCK: crash_set(b); return self.send(200, b'{"ok":true}', 'application/json')
         if BATCH and self.path == '/api/select':
             with LOCK: return self.send(200, json.dumps(dict(ok=select(b.get('id')))).encode(), 'application/json')
         if BATCH and self.path == '/api/set':                       # status / name / spec / slot of one car

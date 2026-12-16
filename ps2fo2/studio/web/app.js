@@ -171,8 +171,51 @@ $('#export').onclick = async () => {
   $('#bmsg').textContent = 'Экспорт…'; const r = await post('/api/export', {db}); $('#bmsg').textContent = (r.ok ? 'Готово:\n' : 'Ошибка:\n') + r.log; await refreshCars();
 };
 async function load() {
-  S = await (await fetch('/api/scene')).json(); off = {}; build();
+  S = await (await fetch('/api/scene')).json(); off = {}; CR = null; build(); if (dmgMode) await dmgLoad();
   const F = S.frame; $('#hud').textContent = `моделей: ${S.models.length}` + (F ? `\nколёсная база: ${(F.front_axle_x - F.rear_axle_x).toFixed(3)} м\nколея: ${F.track_front.toFixed(3)} / ${F.track_rear.toFixed(3)} м\nрадиус шины: ${F.wheel_radius.toFixed(3)} м` : '');
   resize(); fit('q');
 }
 refreshCars().then(load); resize();
+
+// ---------- damage brush ----------
+let CR = null, dmgMode = false, painting = false, cur = null;
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+async function dmgLoad() {
+  CR = await (await fetch('/api/crash')).json();
+  const cnt = {}; for (const m of meshes) { const n = m.userData.model; if (!CR[n]) continue; const i = cnt[n] = (cnt[n] ?? -1) + 1, e = CR[n][i]; if (!e) continue;
+    const mir = s => { const p = f32(s); for (let k = 0; k < p.length; k += 3) p[k] = -p[k]; return p; };
+    m.userData.orig = mir(e.orig); m.userData.crash = mir(e.crash); m.userData.sidx = i; }
+  showDmg();
+}
+function showDmg() {
+  const v = document.querySelector('input[name=dv]:checked').value;
+  for (const m of meshes) { if (!m.userData.crash) continue; const a = m.geometry.attributes.position; a.array.set(v === 'crash' ? m.userData.crash : m.userData.orig); a.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); }
+  render();
+}
+function paint(ev, out) {
+  const r = renderer.domElement.getBoundingClientRect(); mouse.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera); const hit = ray.intersectObjects(meshes.filter(m => m.userData.crash && m.visible && m.parent.visible), false)[0]; if (!hit) return false;
+  const R = parseFloat($('#bR').value), K = parseFloat($('#bS').value) * (out ? -1 : 1), P = hit.point;
+  const m = hit.object; cur = m.userData.model; const a = m.geometry.attributes.position, n = m.geometry.attributes.normal, c = m.userData.crash;
+  for (let i = 0; i < a.count; i++) {
+    const dx = a.getX(i) - P.x, dy = a.getY(i) - P.y, dz = a.getZ(i) - P.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > R * R) continue;
+    const w = Math.pow(1 - Math.sqrt(d2) / R, 2) * K;
+    for (let k = 0; k < 3; k++) { const nv = n.array[i * 3 + k]; a.array[i * 3 + k] -= nv * w; }
+    c.set(a.array.subarray(i * 3, i * 3 + 3), i * 3);
+  }
+  a.needsUpdate = true; m.geometry.computeVertexNormals(); render(); return true;
+}
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => { if (!dmgMode || e.button !== 0) return; if (document.querySelector('input[name=dv]:checked').value !== 'crash') return; if (paint(e, e.shiftKey)) { painting = true; controls.enabled = false; cv.setPointerCapture(e.pointerId); } });
+cv.addEventListener('pointermove', e => { if (painting) paint(e, e.shiftKey); });
+cv.addEventListener('pointerup', () => { painting = false; controls.enabled = true; });
+$('#dmg').onchange = async e => { dmgMode = e.target.checked; if (dmgMode && !CR) await dmgLoad(); };
+document.querySelectorAll('input[name=dv]').forEach(e => e.onchange = async () => { if (!CR) await dmgLoad(); showDmg(); });
+$('#bR').oninput = e => $('#vR').textContent = (+e.target.value).toFixed(2) + ' м'; $('#bS').oninput = e => $('#vS').textContent = (+e.target.value).toFixed(3) + ' м';
+const b64f = f => { const u = new Uint8Array(f.buffer); let s = ''; for (let i = 0; i < u.length; i += 30000) s += String.fromCharCode.apply(null, u.subarray(i, i + 30000)); return btoa(s); };
+$('#dsave').onclick = async () => {
+  if (!CR) return; const out = {};
+  for (const m of meshes) { if (!m.userData.crash) continue; const n = m.userData.model; out[n] = out[n] || []; const p = new Float32Array(m.userData.crash); for (let k = 0; k < p.length; k += 3) p[k] = -p[k]; out[n][m.userData.sidx] = b64f(p); }
+  const r = await post('/api/crash', out); $('#msg').textContent = r.ok ? 'Повреждения записаны в crash.dat.' : 'Ошибка записи';
+};
+$('#dreset').onclick = () => { if (!cur) return; for (const m of meshes) if (m.userData.model === cur && m.userData.crash) { m.userData.crash.set(m.userData.orig); } showDmg(); };

@@ -73,6 +73,14 @@ def preview(work, c, donor):
     rc, out = runner.run_convert(args)
     if rc:
         c.update(status='error', confidence=0.0, reasons=['convert failed: ' + out.strip().splitlines()[-1][:200] if out.strip() else 'convert failed']); return c
+    cu = os.path.join(d, 'crash_user.dat')                       # hand-made damage survives a re-convert (same vertices)
+    if os.path.exists(cu):
+        import crashio
+        try:
+            new, old = crashio.read(cu), crashio.read(os.path.join(car, 'crash.dat'))
+            if [(m['name'], [len(s['rec']) for s in m['surfs']]) for m in new] == [(m['name'], [len(s['rec']) for s in m['surfs']]) for m in old]:
+                import shutil; shutil.copy(cu, os.path.join(car, 'crash.dat'))
+        except Exception: pass
     rep = json.load(open(os.path.join(car, 'conversion_report.json')))
     ps = PS(c['path'], '00', 'A'); bgm, info = wheels.build(ps, 1, 1)
     open(os.path.join(d, 'tire.bgm'), 'wb').write(bgm.dump())

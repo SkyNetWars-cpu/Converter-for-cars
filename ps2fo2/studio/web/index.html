@@ -35,6 +35,14 @@ button:hover{border-color:var(--acc)}button.p{background:var(--acc);border-color
   <label class="row"><input type="checkbox" id="oXray">прозрачный кузов</label>
   <label class="row"><input type="checkbox" id="oDum">точки (dummy)</label>
   <div><button data-cam="side">сбоку</button><button data-cam="front">спереди</button><button data-cam="top">сверху</button><button data-cam="q">3/4</button></div>
+  <h3>Повреждения</h3>
+  <label class="row"><input type="checkbox" id="dmg">режим повреждений (кисть)</label>
+  <label class="row"><input type="radio" name="dv" value="crash" checked>показать повреждённую</label>
+  <label class="row"><input type="radio" name="dv" value="orig">показать целую</label>
+  <div class="sl"><div class="t"><span>радиус кисти</span><span id="vR">0.10 м</span></div><input type="range" id="bR" min="0.02" max="0.4" step="0.01" value="0.10"></div>
+  <div class="sl"><div class="t"><span>сила</span><span id="vS">0.02 м</span></div><input type="range" id="bS" min="0.005" max="0.08" step="0.005" value="0.02"></div>
+  <div class="note">Зажмите кнопку мыши на детали: вершины уходят внутрь, с Shift — наружу. Повреждённая копия пишется в crash.dat.</div>
+  <div><button id="dsave" class="p">сохранить повреждения</button><button id="dreset">сбросить деталь</button></div>
   <h3>Колёса</h3>
   <div class="note">Ползунки двигают колёса сразу. «Применить» пересобирает машину с этими значениями (нужен запуск с --ps и --donor).</div>
   <div id="sliders"></div>
