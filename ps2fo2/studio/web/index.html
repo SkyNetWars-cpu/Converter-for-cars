@@ -34,7 +34,15 @@ button:hover{border-color:var(--acc)}button.p{background:var(--acc);border-color
   <label class="row"><input type="checkbox" id="oWire">каркас</label>
   <label class="row"><input type="checkbox" id="oXray">прозрачный кузов</label>
   <label class="row"><input type="checkbox" id="oDum">точки (dummy)</label>
-  <div><button data-cam="side">сбоку</button><button data-cam="front">спереди</button><button data-cam="top">сверху</button><button data-cam="q">3/4</button></div>
+  <label class="row"><input type="checkbox" id="oHide">скрыть модель (оставить дамми)</label>
+  <div><button data-cam="left">слева</button><button data-cam="right">справа</button><button data-cam="front">спереди</button><button data-cam="rear">сзади</button><button data-cam="top">сверху</button><button data-cam="bottom">снизу</button><button data-cam="q">3/4</button></div>
+  <h3>Дамми и водитель</h3>
+  <label class="row"><input type="checkbox" id="oDrv" checked>показать водителя</label>
+  <select id="dsel" size="9" style="width:100%;background:#14171c;color:var(--text);border:1px solid var(--line)"></select>
+  <label class="row"><input type="checkbox" id="oSym" checked>симметрия лево/право</label>
+  <div id="dxyz"></div>
+  <div><button id="dsave2" class="p">сохранить дамми</button><button id="dsaved">сохранить водителя в профиль</button></div>
+  <div class="note">Выберите дамми в списке или кликом по жёлтой точке. X — вправо, Y — вверх, Z — вперёд (оси FlatOut 2). Водитель (@driver) — точка посадки, пишется в DriverLoc базы при экспорте.</div>
   <h3>Повреждения</h3>
   <label class="row"><input type="checkbox" id="dmg">режим повреждений (кисть)</label>
   <label class="row"><input type="radio" name="dv" value="crash" checked>показать повреждённую</label>

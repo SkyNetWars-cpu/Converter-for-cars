@@ -62,6 +62,26 @@ def confidence(rep):
     return max(0.0, round(s, 2)), why
 
 
+def apply_user_edits(wdir, car):
+    """re-apply hand edits (dummy positions, damage) from work/cars/<id>/ onto a freshly converted car folder"""
+    du = os.path.join(wdir, 'dummies_user.json')
+    if os.path.exists(du):
+        from fobgm import BGM
+        bp = os.path.join(car, 'body.bgm'); bb = BGM.load(bp); ud = json.load(open(du))
+        for o in bb.objects:
+            if o.name1 in ud: o.matrix[12:15] = ud[o.name1]
+        open(bp, 'wb').write(bb.dump())
+    cu = os.path.join(wdir, 'crash_user.dat')
+    if os.path.exists(cu):
+        import crashio
+        try:
+            new, old = crashio.read(cu), crashio.read(os.path.join(car, 'crash.dat'))
+            sig = lambda ms: [(m['name'], [len(s['rec']) for s in m['surfs']]) for m in ms]
+            if sig(new) == sig(old):
+                import shutil; shutil.copy(cu, os.path.join(car, 'crash.dat'))
+        except Exception: pass
+
+
 def preview(work, c, donor):
     """convert one car into its preview folder, fill confidence/status"""
     import runner, wheels
@@ -73,14 +93,7 @@ def preview(work, c, donor):
     rc, out = runner.run_convert(args)
     if rc:
         c.update(status='error', confidence=0.0, reasons=['convert failed: ' + out.strip().splitlines()[-1][:200] if out.strip() else 'convert failed']); return c
-    cu = os.path.join(d, 'crash_user.dat')                       # hand-made damage survives a re-convert (same vertices)
-    if os.path.exists(cu):
-        import crashio
-        try:
-            new, old = crashio.read(cu), crashio.read(os.path.join(car, 'crash.dat'))
-            if [(m['name'], [len(s['rec']) for s in m['surfs']]) for m in new] == [(m['name'], [len(s['rec']) for s in m['surfs']]) for m in old]:
-                import shutil; shutil.copy(cu, os.path.join(car, 'crash.dat'))
-        except Exception: pass
+    apply_user_edits(d, car)
     rep = json.load(open(os.path.join(car, 'conversion_report.json')))
     ps = PS(c['path'], '00', 'A'); bgm, info = wheels.build(ps, 1, 1)
     open(os.path.join(d, 'tire.bgm'), 'wb').write(bgm.dump())
@@ -137,6 +150,10 @@ def export(work, db, out, log=print):
         old = sys.argv; sys.argv = ['pipeline'] + a; buf = io.StringIO()
         try:
             with contextlib.redirect_stdout(buf): pipeline.main()
+            from fo2db.fopdb import PDB
+            _db = PDB.load(os.path.join(out, 'flatout2.db')); dp = spec['data_path']
+            if c.get('slot'): dp = {v.name: v.get() for v in _db.nodes[_db.index(c['slot'])].values}['DataPath'].replace('\\', '/')
+            apply_user_edits(os.path.join(work, 'cars', c['id']), os.path.join(out, dp))
             c['status'] = 'exported'; cur = os.path.join(out, 'flatout2.db'); done.append(c['id']); log('exported ' + c['id'] + (' -> ' + c['slot'] if c.get('slot') else ' (new car)'))
         except SystemExit as e:
             c['status'] = 'error'; c['reasons'] = ['export failed: ' + str(e)[:300]]; log('FAILED ' + c['id'])

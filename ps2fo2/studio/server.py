@@ -24,7 +24,7 @@ LOCK = threading.Lock()
 
 
 def scene_json():
-    return json.dumps(scene_export.export(CFG['car'], CFG.get('wheels'))).encode()
+    sc = scene_export.export(CFG['car'], CFG.get('wheels')); sc['driver'] = get_driver(sc['objects']); return json.dumps(sc).encode()
 
 
 def tex_png(name):
@@ -45,6 +45,46 @@ def select(cid):
     d = os.path.join(BATCH['work'], 'cars', cid)
     BATCH['cur'] = cid; CFG.update(car=os.path.join(d, 'car'), wheels=os.path.join(d, 'tire.bgm'), ps=c['path'], donor=BATCH['m']['donor'])
     return True
+
+
+def user_dir():
+    return os.path.join(BATCH['work'], 'cars', BATCH['cur']) if BATCH else CFG['car']
+
+
+def default_driver(objs):
+    # hip point: x/y like the stock cars, z at 37 % of the wheelbase (measured on FO2 car_1 DB DriverLoc and its axles)
+    try:
+        zr = objs['placeholder_tire_rl'][2]; zf = objs['placeholder_tire_fl'][2]
+        return [-0.34, 0.28, round(zr + 0.373 * (zf - zr), 3)]
+    except Exception: return [-0.34, 0.28, -0.2]
+
+
+def get_driver(objs):
+    if BATCH:
+        c = cur_car()
+        if c and c['spec'].get('driver_loc'): return c['spec']['driver_loc']
+    else:
+        p = os.path.join(CFG['car'], 'driver.json')
+        if os.path.exists(p): return json.load(open(p))
+    return default_driver(objs)
+
+
+def set_driver(loc):
+    loc = [round(float(x), 3) for x in loc]
+    if BATCH:
+        import batch
+        c = cur_car(); c['spec']['driver_loc'] = loc; batch.save(BATCH['work'], BATCH['m'])
+    else: json.dump(loc, open(os.path.join(CFG['car'], 'driver.json'), 'w'))
+
+
+def objects_set(data):
+    from fobgm import BGM
+    p = os.path.join(CFG['car'], 'body.bgm'); b = BGM.load(p)
+    for o in b.objects:
+        if o.name1 in data: o.matrix[12:15] = [float(x) for x in data[o.name1]]
+    open(p, 'wb').write(b.dump())
+    up = os.path.join(user_dir(), 'dummies_user.json'); cur = json.load(open(up)) if os.path.exists(up) else {}
+    cur.update({k: [float(x) for x in v] for k, v in data.items()}); json.dump(cur, open(up, 'w'))
 
 
 def crash_get():
@@ -125,6 +165,10 @@ class H(BaseHTTPRequestHandler):
                 ok, log = reconvert(params)
                 return self.send(200, json.dumps(dict(ok=ok, log=log)).encode(), 'application/json')
         n = int(self.headers.get('Content-Length', 0)); b = json.loads(self.rfile.read(n) or b'{}') if n else {}
+        if self.path == '/api/objects':
+            with LOCK: objects_set(b); return self.send(200, b'{"ok":true}', 'application/json')
+        if self.path == '/api/driver':
+            with LOCK: set_driver(b['loc']); return self.send(200, b'{"ok":true}', 'application/json')
         if self.path == '/api/crash':
             with LOCK: crash_set(b); return self.send(200, b'{"ok":true}', 'application/json')
         if BATCH and self.path == '/api/select':

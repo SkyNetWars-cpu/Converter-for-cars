@@ -61,7 +61,7 @@ def tune(db, spec, tire=None, replace=None):
     n = int(spec.get('gears', 5)); mass = float(spec['mass_kg'])
     tpl = replace or pick_template(db, cls, spec['drive'], mass)
     ti = db.index(tpl); tn = db.nodes[ti]
-    old = {k: vals(db, tn.find(k).get()) for k in PART_KINDS}
+    old = {k: vals(db, tn.find(k).get()) for k in PART_KINDS}; old['Car'] = vals(db, ti)
     (plo, phi), (qlo, qhi) = class_band(db, cls)
     rlo, rhi = REAL_HP[cls]
     t = min(1.0, max(0.0, (spec['hp'] - rlo) / (rhi - rlo)))
@@ -97,6 +97,7 @@ def tune(db, spec, tire=None, replace=None):
     }
     if tire:
         ov['Tires'] = {kk: tire[kk] for kk in ('MeshId', 'SkinId', 'FrontRadius', 'RearRadius', 'FrontWidth', 'RearWidth') if kk in tire}
+    if spec.get('driver_loc'): ov.setdefault('Car', {})['DriverLoc'] = [round(float(x), 3) for x in spec['driver_loc']]
     report = []
     for sec, d in ov.items():
         for key, new in d.items():
