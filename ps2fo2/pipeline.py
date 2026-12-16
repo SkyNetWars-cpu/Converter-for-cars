@@ -22,7 +22,8 @@ def next_ids(db):
     for k in db.children(db.index('root/Data/Parts/Tires')):
         v = {x.name: x.get() for x in db.nodes[k].values}
         mesh.append(v.get('MeshId', 0)); skin.append(v.get('SkinId', 0))
-    return max(mesh) + 1, max(skin) + 1
+    n = max(max(mesh), max(skin)) + 1       # ONE number for the model and its texture (tire_N.bgm + tire_N.dds)
+    return n, n
 
 
 def main():
